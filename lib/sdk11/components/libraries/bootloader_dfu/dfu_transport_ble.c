@@ -57,8 +57,7 @@ enum { BLE_CONN_CFG_HIGH_BANDWIDTH = 1 };
 #define CONN_SUP_TIMEOUT                     (4 * 100)                                               /**< Connection supervisory timeout (4 seconds). */
 
 #define APP_ADV_INTERVAL                     MSEC_TO_UNITS(25, UNIT_0_625_MS)                        /**< The advertising interval (25 ms.). */
-#define APP_ADV_TIMEOUT                      BLE_GAP_ADV_TIMEOUT_GENERAL_UNLIMITED                   /**< The advertising timeout in units of seconds. This is set to @ref BLE_GAP_ADV_TIMEOUT_GENERAL_UNLIMITED so that the advertisement is done as long as there there is a call to @ref dfu_transport_close function.*/
-#define APP_DIRECTED_ADV_TIMEOUT             50                                                       /**< number of direct advertisement (each lasting 1.28seconds). */
+#define APP_ADV_TIMEOUT                      12                                                      /**< The advertising timeout in units of 10 seconds. **/
 #define PEER_ADDRESS_TYPE_INVALID            0xFF                                                    /**< Value indicating that no valid peer address exists. This will be the case when a private resolvable address is used in which case there is no address available but instead an IRK is present. */
 #define PEER_ADDRESS_TYPE_INVALID            0xFF                                                    /**< Value indicating that no valid peer address exists. This will be the case when a private resolvable address is used in which case there is no address available but instead an IRK is present. */
 
@@ -116,7 +115,7 @@ static uint16_t             m_conn_handle            = BLE_CONN_HANDLE_INVALID; 
 static bool                 m_is_advertising         = false;                                        /**< Variable to indicate if advertising is ongoing.*/
 static dfu_ble_peer_data_t  m_ble_peer_data;                                                         /**< BLE Peer data exchanged from application on buttonless update mode. */
 static bool                 m_ble_peer_data_valid    = false;                                        /**< True if BLE Peer data has been exchanged from application. */
-static uint32_t             m_direct_adv_cnt         = APP_DIRECTED_ADV_TIMEOUT;                     /**< Counter of direct advertisements. */
+static uint32_t             m_adv_cnt                = APP_ADV_TIMEOUT;                              /**< Counter advertisement sets. */                /**< Counter of advertisements. */
 static uint8_t            * mp_final_packet;                                                         /**< Pointer to final data packet received. When callback for succesful packet handling is received from dfu bank handling a transfer complete response can be sent to peer. */
 
 
@@ -828,7 +827,7 @@ static void advertising_start(void)
         .properties    = { .type = BLE_GAP_ADV_TYPE_CONNECTABLE_SCANNABLE_UNDIRECTED },
         .p_peer_addr   = NULL,
         .interval      = APP_ADV_INTERVAL,
-        .duration      = APP_ADV_TIMEOUT,
+        .duration      = 100*10, // 10 second intervals
         .max_adv_evts  = 0,
         .channel_mask  = { 0, 0, 0, 0, 0 }, // 40 channel, set 1 to disable
         .filter_policy = BLE_GAP_ADV_FP_ANY,
@@ -924,7 +923,7 @@ static void on_ble_evt(ble_evt_t * p_ble_evt)
                 uint8_t  sys_attr[128];
                 uint16_t sys_attr_len = 128;
 
-                m_direct_adv_cnt = APP_DIRECTED_ADV_TIMEOUT;
+                m_adv_cnt = APP_ADV_TIMEOUT;
 
                 err_code = sd_ble_gatts_sys_attr_get(m_conn_handle,
                                                      sys_attr,
@@ -980,8 +979,8 @@ static void on_ble_evt(ble_evt_t * p_ble_evt)
             if (p_ble_evt->evt.gap_evt.params.adv_set_terminated.reason == BLE_GAP_EVT_ADV_SET_TERMINATED_REASON_TIMEOUT)
             {
                 m_is_advertising = false;
-                m_direct_adv_cnt--;
-                if (m_direct_adv_cnt == 0)
+                m_adv_cnt--;
+                if (m_adv_cnt == 0)
                 {
                     dfu_update_status_t update_status = {.status_code = DFU_TIMEOUT};
                     bootloader_dfu_update_process(update_status);
